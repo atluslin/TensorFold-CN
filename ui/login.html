@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 · TensorFold GX10</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101923;color:#eef6ff;font:16px/1.6 system-ui}
+form{width:min(82vw,360px);padding:32px;border:1px solid #34475d;background:#192735;border-radius:18px}
+small,code{color:#75dfce}input,button{width:100%;box-sizing:border-box;padding:13px;border-radius:8px;font-size:16px;margin:8px 0;border:0}
+button{background:#75dfce;color:#123434;font-weight:bold;cursor:pointer}p{color:#b4c5da;font-size:14px}output{color:#ffba99}
+</style>
+<form><small>TensorFold　/　GX10</small><h2>登录局域网控制台</h2>
+<label>管理密钥<input type="password" required autocomplete="current-password"></label>
+<button>登录</button><output role="alert"></output>
+<p>在设备终端执行 <code>tf-gx10 web-key</code> 获取以 web- 开头的管理密钥。仅在可信网络使用，登录有效期为 8 小时。</p></form>
+<script>
+document.querySelector("form").onsubmit=async e=>{
+ e.preventDefault();
+ try{
+ const key=document.querySelector("input").value.trim();
+ if(key.startsWith("tf-")){
+ document.querySelector("output").textContent="这是 API 密钥。请执行 tf-gx10 web-key 获取管理密钥。";return;
+ }
+ const r=await fetch("/login",{method:"POST",headers:{"X-TF":"1"},body:key});
+ if(r.ok)location.reload();
+ else document.querySelector("output").textContent=r.status===401?"管理密钥错误，请在目标设备执行 tf-gx10 check-web-key 自检。":await r.text();
+ }catch{document.querySelector("output").textContent="连接失败，请检查网络。"}
+};
+</script></html>

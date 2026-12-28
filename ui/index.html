@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>TensorFold · GX10 中文控制台</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f6fa;
+      color: #192941;
+      font:
+        14px/1.6 "Noto Sans CJK SC",
+        "Microsoft Yahei",
+        sans-serif;
+    }
+    header {
+      background: #101f35;
+      color: white;
+    }
+    header > div,
+    main {
+      width: min(1080px, 94%);
+      margin: auto;
+    }
+    header > div,
+    .row,
+    nav,
+    .line {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header > div {
+      height: 72px;
+    }
+    svg {
+      width: 38px;
+    }
+    b {
+      font-size: 20px;
+      letter-spacing: -0.5px;
+    }
+    small,
+    label,
+    .sub {
+      color: #667892;
+      font-size: 13px;
+    }
+    header small {
+      color: #a5b8cf;
+    }
+    main {
+      padding: 26px 0;
+    }
+    .push {
+      margin-left: auto;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 24px;
+    }
+    h2 {
+      font-size: 17px;
+      margin-bottom: 14px;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      border: 1px solid #d5ddea;
+      border-radius: 8px;
+      background: white;
+      color: inherit;
+      padding: 9px 13px;
+    }
+    button {
+      cursor: pointer;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    button:hover {
+      background: #edf3fa;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    input:not([type="checkbox"]),
+    textarea,
+    select {
+      width: 100%;
+      min-width: 0;
+    }
+    input:focus,
+    textarea:focus {
+      outline: 2px solid #74c8b8;
+    }
+    input[type="checkbox"] {
+      accent-color: #087c70;
+      width: 17px;
+      height: 17px;
+      vertical-align: middle;
+      margin: 0 7px 2px 0;
+    }
+    .primary,
+    .primary:hover {
+      background: #087c70;
+      color: white;
+      border-color: #087c70;
+    }
+    .red {
+      color: #a42e41;
+    }
+    article,
+    section,
+    dialog {
+      background: white;
+      border: 1px solid #dfe5ef;
+      border-radius: 15px;
+      padding: 22px;
+      box-shadow: 0 2px 6px #15254404;
+    }
+    article {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      gap: 20px;
+      margin: 20px 0;
+    }
+    strong {
+      display: block;
+      font-size: 17px;
+      margin-top: 5px;
+    }
+    .pill {
+      font-size: 13px;
+      background: #e5eaf2;
+      color: #556986;
+      border-radius: 18px;
+      padding: 5px 12px;
+    }
+    .green {
+      background: #d3f7ea;
+      color: #076b59;
+    }
+    nav {
+      border-bottom: 1px solid #d5ddea;
+      margin: 0 0 20px;
+    }
+    nav button {
+      background: none;
+      border: none;
+      color: #677791;
+      border-radius: 0;
+      padding: 12px 15px;
+      border-bottom: 3px solid transparent;
+    }
+    .active {
+      border-color: #087c70;
+      color: #087c70;
+      font-weight: bold;
+    }
+    .grid {
+      display: grid;
+      gap: 18px;
+      grid-template-columns: 1.6fr 1fr;
+    }
+    .grid > * {
+      min-width: 0;
+    }
+    label {
+      display: block;
+      margin: 14px 0 6px;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #e5ebf2;
+      margin: 18px 0;
+    }
+    .line {
+      align-items: start;
+    }
+    .line > * {
+      flex: 1;
+      min-width: 0;
+    }
+    .switch label {
+      color: #213754;
+      font-size: 14px;
+    }
+    code,
+    pre {
+      font: 13px/1.65 monospace;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    pre {
+      background: #13243a;
+      color: #c4eae1;
+      border-radius: 10px;
+      padding: 16px;
+      min-height: 280px;
+      max-height: 54vh;
+      overflow: auto;
+    }
+    .note {
+      padding: 12px;
+      border-radius: 9px;
+      background: #eff6fb;
+      color: #47627a;
+      font-size: 13px;
+      margin-top: 14px;
+    }
+    dialog {
+      width: min(620px, 96%);
+    }
+    dialog::backdrop {
+      background: #11254477;
+    }
+    #folders {
+      height: 36vh;
+      overflow: auto;
+      margin: 12px 0;
+    }
+    #folders button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 22px;
+      background: #162c46;
+      color: white;
+      border-radius: 12px;
+      z-index: 3;
+    }
+    #messages {
+      min-height: 210px;
+      max-height: 45vh;
+      overflow: auto;
+    }
+    #messages div {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      margin: 10px 0;
+      padding: 14px;
+      background: #f2f6fa;
+      border-radius: 10px;
+    }
+    #messages .user {
+      background: #e0f4ee;
+      margin-left: 12%;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 760px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      article {
+        grid-template-columns: 1fr 1fr;
+      }
+      .row,
+      nav {
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      nav button {
+        padding: 9px;
+      }
+      header small {
+        display: none;
+      }
+      section {
+        padding: 14px;
+      }
+      h1 {
+        font-size: 19px;
+      }
+      .line {
+        flex-wrap: wrap;
+      }
+      .line > * {
+        min-width: 100px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <svg viewBox="0 0 40 40">
+        <path fill="#4de0bf" d="M2 10 20 1l18 9-18 9zM2 16l15 8v15L2 31z" />
+        <path fill="#89acfd" d="m23 24 15-8v15l-15 8z" /></svg
+      ><b>TensorFold</b><small>GX10 中文控制台</small
+      ><small class="push">GB10　 /　ARM64　 /　v1.2.1</small><button hidden id="logout">退出登录</button>
+    </div>
+  </header>
+  <main>
+    <div class="row">
+      <h1>Muse Glimmer 1.5</h1>
+      <span id="state" class="pill">连接中</span
+      ><button class="push red" id="stop" disabled>停止</button
+      ><button class="primary" id="start" disabled>保存并启动</button>
+    </div>
+    <article>
+      <div><small>统一内存占用</small><strong id="mem">—</strong></div>
+      <div><small>上下文长度</small><strong id="ctx">—</strong></div>
+      <div><small>并发请求</small><strong id="par">—</strong></div>
+      <div>
+        <small>投机解码</small><strong id="spec">—</strong
+        ><small id="counts"></small>
+      </div>
+    </article>
+    <nav>
+      <button class="active">模型配置</button><button>对话测试</button
+      ><button>API 接入</button><button>运行日志</button>
+    </nav>
+    <div class="grid tab">
+      <section>
+        <h2>本地模型</h2>
+        <small>选择 GX10 上的文件夹，支持手动填写绝对路径。</small>
+        <label>主模型 · NVFP4 Safetensors</label>
+        <div class="row">
+          <input id="Model" /><button onclick="browse('Model')">浏览</button>
+        </div>
+        <label>辅助模型 · DFlash-2</label>
+        <div class="row">
+          <input id="Draft" /><button onclick="browse('Draft')">浏览</button>
+        </div>
+        <div class="row switch">
+          <label><input id="Flash" type="checkbox" />投机解码</label
+          ><label><input id="Vision" type="checkbox" />图片理解</label>
+        </div>
+        <hr />
+        <div class="row">
+          <button id="check">检查模型文件</button
+          ><button id="verify">完整 SHA-256 校验</button>
+        </div>
+        <div class="sub" id="hint" style="overflow-wrap: anywhere"></div>
+        <div hidden></div>
+        <div class="note">
+          已有模型不会被改写或重新下载。若只有主模型，可先关闭投机解码。
+        </div>
+      </section>
+      <section>
+        <h2>推理设置</h2>
+        <label>API 模型名称</label><input id="Name" />
+        <div class="line">
+          <div>
+            <label>上下文 / tokens</label><input type="number" id="Context" />
+          </div>
+          <div><label>并发数</label><input type="number" id="Parallel" /></div>
+        </div>
+        <label>API 端口</label><input id="Port" type="number" />
+        <div class="switch">
+          <label
+            ><input type="checkbox" id="Auto" />控制台启动时自动加载模型</label
+          ><label><input type="checkbox" id="LAN" />允许局域网调用 API</label>
+        </div>
+        <small>仅在可信网络开启，HTTP 传输未加密。</small>
+        <hr />
+        <button id="save">保存配置</button>
+      </section>
+    </div>
+    <section class="tab" hidden>
+      <div class="row">
+        <h2>对话测试</h2>
+        <button id="bench" disabled>对比 DFlash-2</button
+        ><button class="push" id="clear">清空</button>
+      </div>
+      <div id="result" class="note" hidden></div>
+      <div id="messages"><small>引擎就绪后，在下方输入消息。</small></div>
+      <textarea
+        id="prompt"
+        rows="3"
+        placeholder="输入消息，Ctrl + Enter 发送"
+      ></textarea>
+      <div class="row">
+        <label><input type="checkbox" id="think" />启用思考</label
+        ><small id="speed"></small
+        ><button class="push" id="cancel" hidden>中断</button
+        ><button class="primary" id="send" disabled>发送</button>
+      </div>
+    </section>
+    <section class="tab" hidden>
+      <h2>OpenAI 与 Anthropic 兼容接口</h2>
+      <small
+        >以下是已保存的配置。局域网调用时请将 127.0.0.1 换为 GX10 的内网
+        IP。</small
+      ><label>Anthropic Base URL（不带 /v1）</label>
+      <input id="anthropic" readonly />
+      <small>POST /v1/messages 和 /v1/messages/count_tokens · 使用 x-api-key 或 Bearer 鉴权</small>
+      <label>OpenAI Base URL</label><input id="api" readonly /><label>模型名称</label
+      ><input id="alias" readonly /><label>API Key</label>
+      <div class="row">
+        <input id="key" readonly type="password" /><button
+          onclick="$('key').type=$('key').type==='text'?'password':'text'"
+        >
+          显示 / 隐藏</button
+        ><button id="copy">复制密钥</button>
+      </div>
+      <div class="note" id="scope"></div>
+    </section>
+    <section class="tab" hidden>
+      <div class="row">
+        <h2>本次启动日志</h2>
+        <button class="push" id="copylog">复制日志</button>
+      </div>
+      <small id="reason"></small>
+      <pre id="logs"></pre>
+    </section>
+  </main>
+  <dialog id="dlg">
+    <h2>选择模型目录</h2>
+    <div class="row">
+      <button id="up">上一级</button><input id="path" /><button id="go">
+        前往
+      </button>
+    </div>
+    <div id="folders"></div>
+    <div class="row">
+      <small id="found"></small
+      ><button class="push" onclick="$('dlg').close()">取消</button
+      ><button id="pick" class="primary">选择此目录</button>
+    </div>
+  </dialog>
+  <div hidden id="toast"></div>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      opts = (b) => ({
+        method: "POST",
+        headers: { "X-TF": "1", "Content-Type": "application/json" },
+        body: JSON.stringify(b),
+      });
+    const remote = !["localhost","127.0.0.1"].includes(location.hostname);
+    $("logout").hidden = !remote;
+    $("logout").onclick = async () => {
+      await fetch("/logout", opts({}));
+      location.reload();
+    };
+    let timer,
+      config,
+      home,
+      live,
+      busy = false,
+      historyList = [],
+      controller;
+    function toast(t) {
+      clearTimeout(timer);
+      $("toast").textContent = t;
+      $("toast").hidden = false;
+      timer = setTimeout(() => ($("toast").hidden = true), 4800);
+    }
+    async function post(p, b) {
+      let r = await fetch("/" + p, opts(b));
+      if (r.status === 401) {location.reload(); throw Error("请重新登录");}
+      let j = await r.json();
+      if (j.error) throw Error(j.error);
+      return j;
+    }
+    document.querySelectorAll("nav button").forEach(
+      (btn, i) =>
+        (btn.onclick = () => {
+          document.querySelector("nav .active").classList.remove("active");
+          btn.classList.add("active");
+          document
+            .querySelectorAll(".tab")
+            .forEach((n, j) => (n.hidden = i !== j));
+        }),
+    );
+    function data() {
+      let o = {};
+      for (let k in config) {
+        let e = $(k);
+        o[k] =
+          e.type === "checkbox"
+            ? e.checked
+            : e.type === "number"
+              ? +e.value
+              : e.value.trim();
+      }
+      return o;
+    }
+    async function refresh() {
+      if (polling) return;
+      polling = true;
+      try {
+        let s = await post("status");
+        if (
+          live &&
+          (live.cfg.Model !== s.cfg.Model || live.cfg.Name !== s.cfg.Name)
+        ) {
+          historyList = [];
+          $("messages").replaceChildren();
+          $("result").hidden = true;
+          $("speed").textContent = "";
+        }
+        live = s;
+        let c = s.cfg;
+        $("state").textContent = s.stop
+          ? "正在停止"
+          : s.ready
+            ? "运行中"
+            : s.on
+              ? "正在加载"
+              : s.msg && s.msg !== "已停止"
+                ? "启动失败"
+                : "未运行";
+        $("state").className = "pill" + (s.ready ? " green" : "");
+        $("mem").textContent = s.mem;
+        $("ctx").textContent = c.Context.toLocaleString();
+        $("par").textContent = c.Parallel;
+        const m = s.metrics;
+        $("spec").textContent = !c.Flash
+          ? "关闭"
+          : !s.on
+            ? "待启动"
+            : s.stop
+              ? "正在停止"
+              : !s.ready
+                ? "正在加载"
+                : !m
+                  ? "统计不可用"
+                  : !m.Drafted
+                    ? "等待验证"
+                    : "已验证 " + m.Drafted;
+        $("counts").textContent = m?.Drafted
+          ? "接受 " +
+            m.Accepted +
+            " 个 · " +
+            ((100 * m.Accepted) / m.Drafted).toFixed(1) +
+            "%"
+          : "";
+        $("bench").disabled = busy || !s.ready || !c.Flash;
+        $("bench").title =
+          "单人空闲时运行，2 次预热与 4 次测试，每次最多 128 个 Token";
+
+        $("anthropic").value = "http://" + (remote && c.LAN ? location.hostname : "127.0.0.1") + ":" + c.Port;
+        $("api").value = $("anthropic").value + "/v1";
+        $("alias").value = c.Name;
+        $("scope").textContent = c.LAN
+          ? "API 已允许局域网访问，请妥善保管密钥。"
+          : "仅限本机访问，所有推理请求均需 API 密钥。";
+        $("reason").textContent = s.msg;
+        $("stop").disabled = !s.on || s.stop;
+        $("start").disabled = $("save").disabled = s.on;
+        $("send").disabled = busy || !s.ready;
+        let l = $("logs");
+        if (l.textContent !== s.log) {
+          l.textContent = s.log || "暂无日志";
+          l.scrollTop = l.scrollHeight;
+        }
+      } catch (e) {
+        $("state").textContent = "连接断开";
+        $("send").disabled = $("bench").disabled = true;
+      } finally {
+        polling = false;
+      }
+    }
+    for (let action of ["save", "start", "check", "stop"])
+      $(action).onclick = async () => {
+        try {
+          await post(action, data());
+          toast(
+            {
+              save: "配置已保存",
+              start: "已提交启动，请查看运行日志",
+              check: "索引与分片文件检查通过",
+              stop: "已请求停止",
+            }[action],
+          );
+          if (action === "check")
+            $("hint").textContent = "模型结构检查通过，尚未验证全部文件哈希";
+          if (action === "start")
+            document.querySelectorAll("nav button")[3].click();
+          await refresh();
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+    async function browse(id) {
+      let d = $("dlg");
+      async function load(p) {
+        let o = await post("browse", p);
+        $("path").value = o.path;
+        $("found").textContent = o.model
+          ? "检测到 config.json"
+          : "请选择权重所在目录";
+        $("folders").replaceChildren();
+        for (let f of o.dirs) {
+          let b = document.createElement("button");
+          b.textContent = "▸  " + f;
+          b.onclick = () => jump(o.path + "/" + f);
+          $("folders").append(b);
+        }
+        $("up").onclick = () => jump(o.parent);
+        $("pick").onclick = () => {
+          $(id).value = o.path;
+          $(id).dispatchEvent(new Event("input"));
+          d.close();
+        };
+      }
+      async function jump(p) {
+        try {
+          await load(p);
+        } catch (e) {
+          $("found").textContent = e.message;
+        }
+      }
+      $("go").onclick = () => jump($("path").value);
+      $("path").onkeydown = (e) => {
+        if (e.key === "Enter") $("go").click();
+      };
+      try {
+        await load($(id).value);
+      } catch {
+        await jump(home);
+      }
+      d.showModal();
+    }
+    async function copy(s) {
+      try {
+        if (navigator.clipboard) await navigator.clipboard.writeText(s);
+        else {
+          const box = document.createElement("textarea");
+          box.value = s;
+          document.body.append(box);
+          box.select();
+          try { if (!document.execCommand("copy")) throw Error(); }
+          finally {box.remove();}
+        }
+        toast("已复制");
+      } catch {
+        toast("请手动选择复制");
+      }
+    }
+    $("copy").onclick = () => copy($("key").value);
+    $("copylog").onclick = () => copy($("logs").textContent);
+    function bubble(t, c) {
+      let v = document.createElement("div");
+      v.textContent = t;
+      v.className = c;
+      $("messages").append(v);
+      return v;
+    }
+    $("clear").onclick = () => {
+      if (!busy) {
+        historyList = [];
+        $("messages").replaceChildren();
+        $("speed").textContent = "";
+      }
+    };
+    $("cancel").onclick = () => controller?.abort();
+    $("prompt").onkeydown = (e) => {
+      if (e.ctrlKey && e.key === "Enter") $("send").click();
+    };
+    $("send").onclick = async () => {
+      let t = $("prompt").value.trim();
+      if (!t || busy) return;
+      busy = true;
+      $("send").disabled = true;
+      $("cancel").hidden = false;
+      controller = new AbortController();
+      $("prompt").value = "";
+      bubble(t, "user");
+      let usage, spec;
+      $("bench").disabled = true;
+      let ans = bubble("生成中…", ""),
+        out = "",
+        thought = "",
+        start = performance.now(),
+        messages = [...historyList, { role: "user", content: t }];
+      try {
+        let r = await fetch("/chat", {
+          ...opts({
+            model: live.cfg.Name,
+            messages,
+            stream: true,
+            stream_options: { include_usage: true },
+            max_tokens: 2048,
+            chat_template_kwargs: { enable_thinking: $("think").checked },
+          }),
+          signal: controller.signal,
+        });
+        if (!r.ok || !r.headers.get("content-type")?.includes("event-stream"))
+          throw Error((await r.text()).slice(0, 500));
+        let rd = r.body.pipeThrough(new TextDecoderStream()).getReader(),
+          buf = "";
+        while (true) {
+          let { done, value } = await rd.read();
+          if (done) break;
+          buf += value;
+          let rows = buf.split("\n");
+          buf = rows.pop();
+          for (let l of rows) {
+            if (!l.startsWith("data:") || l.slice(5).trim() === "[DONE]")
+              continue;
+            let o = JSON.parse(l.slice(5)),
+              d = o.choices?.[0]?.delta || {};
+            if (o.error) throw Error(o.error.message);
+            usage = o.usage ?? usage;
+            spec = o.speculative ?? spec;
+            out += d.content || "";
+            thought += d.reasoning_content || d.reasoning || "";
+            ans.textContent = out || thought || "生成中…";
+            $("messages").scrollTop = $("messages").scrollHeight;
+          }
+        }
+        if (out)
+          historyList = [...messages, { role: "assistant", content: out }];
+        else if (!thought) ans.textContent = "没有收到文本，请查看日志";
+        $("speed").textContent =
+          "用时 " +
+          ((performance.now() - start) / 1000).toFixed(1) +
+          " 秒" +
+          (usage?.completion_tokens
+            ? " · " + usage.completion_tokens + " tokens"
+            : "") +
+          (spec?.drafted
+            ? " · 本次接受 " + spec.accepted + " / " + spec.drafted
+            : "");
+      } catch (e) {
+        ans.textContent =
+          out + (e.name === "AbortError" ? "（已中断）" : e.message);
+      } finally {
+        busy = false;
+        $("cancel").hidden = true;
+        refresh();
+      }
+    };
+    let verifying = null,
+      polling = false;
+    for (const id of ["Model", "Draft", "Flash"]) {
+      $(id).addEventListener("input", () => {
+        $("hint").textContent = "";
+        verifying?.abort();
+      });
+    }
+    $("verify").onclick = async () => {
+      if (verifying) {
+        verifying.abort();
+        return;
+      }
+      verifying = new AbortController();
+      $("verify").textContent = "取消校验";
+      $("hint").textContent = "正在逐个读取权重文件…";
+      try {
+        let j = await (
+          await fetch("/verify", { ...opts(data()), signal: verifying.signal })
+        ).json();
+        $("hint").textContent =
+          j.error || "所选权重与 Bzzimmy / Meta 参考哈希一致";
+      } catch (e) {
+        $("hint").textContent =
+          e.name === "AbortError" ? "已取消校验" : e.message;
+      } finally {
+        verifying = null;
+        $("verify").textContent = "完整 SHA-256 校验";
+      }
+    };
+    async function sample(serial, n) {
+      let start = performance.now(),
+        spec,
+        tokens,
+        text = "",
+        end = false;
+      const body = {
+        model: live.cfg.Name,
+        stream: true,
+        stream_options: { include_usage: true },
+        messages: [
+          {
+            role: "user",
+            content: "用 Python 实现归并排序，并逐行说明核心逻辑。",
+          },
+        ],
+        temperature: 0,
+        seed: 42,
+        max_tokens: n,
+        chat_template_kwargs: { enable_thinking: false },
+      };
+      if (serial) body.draft = false;
+      const r = await fetch("/chat", {
+        ...opts(body),
+        signal: controller.signal,
+      });
+      if (!r.ok || !r.headers.get("content-type")?.includes("event-stream"))
+        throw Error((await r.text()).slice(0, 360));
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = "";
+      while (true) {
+        let { done, value } = await reader.read();
+        buf += (value || "") + (done ? "\n" : "");
+        let lines = buf.split("\n");
+        buf = lines.pop();
+        for (let l of lines) {
+          if (!l.startsWith("data:")) continue;
+          let val = l.slice(5).trim();
+          if (val === "[DONE]") {
+            end = true;
+            continue;
+          }
+          const j = JSON.parse(val);
+          if (j.error) throw Error(j.error.message);
+          spec = j.speculative ?? spec;
+          tokens = j.usage?.completion_tokens ?? tokens;
+          text += j.choices?.[0]?.delta?.content || "";
+        }
+        if (done) break;
+      }
+      if (!end || !tokens) throw Error("响应不完整或缺少用量统计，无法测速");
+      return { tokens, text, spec, ms: performance.now() - start };
+    }
+    $("bench").onclick = async () => {
+      if (busy || !live.ready || !live.cfg.Flash) return;
+      controller = new AbortController();
+      busy = true;
+      $("bench").disabled = $("send").disabled = true;
+      $("cancel").hidden = false;
+      let result = $("result");
+      result.hidden = false;
+      result.textContent = "准备中，正在预热两种模式…";
+      try {
+        for (let serial of [true, false]) await sample(serial, 16);
+        let a = [],
+          b = [],
+          same = true,
+          baseText;
+        for (let serial of [true, false, false, true]) {
+          result.textContent =
+            "测速 " +
+            (a.length + b.length + 1) +
+            " / 4　" +
+            (serial ? "普通解码" : "DFlash-2");
+          const v = await sample(serial, 128);
+          if (serial && v.spec?.drafted > 0)
+            throw Error("基线请求仍有草稿，不能比较");
+          if (!v.text) throw Error("当前响应没有可比较的正文");
+          if (baseText === undefined) baseText = v.text;
+          else same = same && v.text === baseText;
+          (serial ? a : b).push(v);
+        }
+        const sum = (list, k) => list.reduce((s, r) => s + r[k], 0),
+          speed = (list) => (sum(list, "tokens") * 1000) / sum(list, "ms");
+        let x = speed(a),
+          y = speed(b),
+          d = b.reduce((s, v) => s + (v.spec?.drafted || 0), 0),
+          k = b.reduce((s, v) => s + (v.spec?.accepted || 0), 0);
+        let verified =
+          b.every(
+            (v) =>
+              v.spec?.drafted > 0 &&
+              v.spec?.accepted >= 0 &&
+              v.spec.accepted <= v.spec.drafted,
+          ) && a.every((v) => v.spec?.drafted === 0);
+        result.textContent =
+          "端到端吞吐（含首字等待）　普通 " +
+          x.toFixed(1) +
+          "　/　投机请求 " +
+          y.toFixed(1) +
+          " tokens/s　" +
+          (verified
+            ? "速度比 " + (y / x).toFixed(2) + "×，接受 " + k + " / " + d
+            : "未能逐次确认投机解码，暂不计算加速比") +
+          "。" +
+          (same ? "四次正文一致。" : "正文有差异，请复核输出。");
+      } catch (e) {
+        result.textContent = e.name === "AbortError" ? "测速已取消" : e.message;
+      } finally {
+        busy = false;
+        $("cancel").hidden = true;
+        refresh();
+      }
+    };
+
+    post("config")
+      .then((o) => {
+        home = o.home;
+        config = o.cfg;
+        $("key").value = o.key;
+        for (let k in config) {
+          let e = $(k);
+          if (e.type === "checkbox") e.checked = config[k];
+          else e.value = config[k];
+        }
+        refresh();
+        setInterval(refresh, 2000);
+      })
+      .catch((e) => toast(e.message));
+  </script>
+</html>

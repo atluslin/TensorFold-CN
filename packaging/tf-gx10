@@ -1,0 +1,39 @@
+#!/bin/bash
+set -eu
+if [ "$(id -u)" = 0 ]; then echo '请以桌面用户身份运行，不要使用 sudo。';exit 1;fi
+s=tf-gx10.service
+dir="$HOME/.local/share/tf-gx10"
+file="$dir/web-key"
+case "${1:-open}" in
+ start) systemctl --user daemon-reload;systemctl --user enable --now "$s";echo '控制台 http://127.0.0.1:8091';echo '局域网请使用设备内网 IP 和端口 8091，执行 tf-gx10 web-key 获取管理密钥。' ;;
+ open) "$0" start; sleep 1; if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ];then xdg-open http://127.0.0.1:8091;fi ;;
+ stop) systemctl --user stop "$s";;
+ restart) systemctl --user daemon-reload;systemctl --user restart "$s";;
+ disable) systemctl --user disable --now "$s";;
+ status) systemctl --user status "$s" --no-pager;;
+ logs) journalctl --user -u "$s" -n 60 --no-pager; tail -n 60 "$HOME/.local/share/tf-gx10/engine.log" 2>/dev/null || true;;
+ web-key) cat "$file";echo;;
+ check-web-key)
+   command -v curl >/dev/null || { echo '请先安装 curl'; exit 1; }
+   test -r "$file" || { echo '当前账户没有管理密钥，请检查服务运行账户。'; exit 1; }
+   code=$(curl -q --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+     -H 'Origin: http://127.0.0.1:8091' -H 'X-TF: 1' \
+     --data-binary @- http://127.0.0.1:8091/login < "$file")
+   case "$code" in
+     204) echo '管理密钥验证通过，请使用 tf-gx10 web-key 的完整输出。';;
+     *) echo "验证失败 HTTP $code，请检查服务版本、设备地址和运行账户。";exit 1;;
+   esac;;
+ reset-web-key)
+   umask 077
+   mkdir -p "$dir"
+   tmp=$(mktemp "$dir/.web-key.XXXXXXXX")
+   trap 'rm -f "$tmp"' EXIT
+   value=$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')
+   test "${#value}" -eq 64
+   printf 'web-%s' "$value" > "$tmp"
+   mv -fT "$tmp" "$file"
+   echo '当前账户的管理密钥已重置，请执行 tf-gx10 web-key 查看。';;
+ key) cat "$HOME/.local/share/tf-gx10/key";echo;;
+ check) uname -m; getconf GNU_LIBC_VERSION; nvidia-smi -L || true;ldconfig -p |grep -E 'libcuda\.so|libcublasLt.so|libturbojpeg|libwebpdecoder' || true; /opt/tf-gx10/bin/tensorfold-native --help 2>&1 |head -15;;
+ *) echo 'tf-gx10 open | start | stop | restart | disable | status | logs | key | web-key | check-web-key | reset-web-key | check';exit 1;;
+esac

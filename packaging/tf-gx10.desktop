@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=TensorFold GX10 中文控制台
+Exec=/usr/bin/tf-gx10 open
+Icon=tf-gx10
+Terminal=false
+Categories=Development;Utility;

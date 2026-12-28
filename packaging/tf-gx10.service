@@ -1,0 +1,16 @@
+[Unit]
+Description=TensorFold GX10 Chinese console
+
+[Service]
+Type=simple
+ExecStart=/opt/tf-gx10/bin/tf-panel
+Environment=LD_LIBRARY_PATH=/opt/tf-gx10/lib:/usr/local/cuda/lib64:/usr/local/cuda/targets/sbsa-linux/lib
+UMask=0077
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=mixed
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

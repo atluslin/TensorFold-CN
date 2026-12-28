@@ -1,0 +1,11 @@
+Package: tf-gx10
+Version: 1.2.1-1
+Architecture: arm64
+Section: utils
+Priority: optional
+Maintainer: GX10 Local Builder <build@example.invalid>
+Depends: libc6 (>= 2.39), systemd, bash
+Recommends: xdg-utils, libturbojpeg0, libwebpdecoder3
+Description: TensorFold for GB10 with a Chinese local management console
+ Native SM121 inference server for Muse Glimmer, DFlash-2 and xgrammar.
+ Unofficial build. Requires an existing NVIDIA driver and local model files.

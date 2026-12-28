@@ -106,7 +106,7 @@ func start() error {
 		args = append(args, "--no-drafts")
 	}
 	if cfg.Vision {
-		args = append(args, "--vision")
+		args = append(args, "--vision", "--vision-max-images", "4")
 	}
 	f, e := os.OpenFile(root+"/engine.log", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if e != nil {
@@ -182,9 +182,13 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	ok := func(x any) { json.NewEncoder(w).Encode(x) }
 	bad := func(e error) { ok(map[string]string{"error": e.Error()}) }
-	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+	limit := int64(4 << 20)
+	if r.URL.Path == "/chat" {
+		limit = 24 << 20
+	}
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
-		bad(fmt.Errorf("请求超过 4 MiB，请清空对话再试"))
+		bad(fmt.Errorf("请求超过 %d MiB，请清空对话再试", limit>>20))
 		return
 	}
 	if r.URL.Path == "/verify" {
@@ -218,11 +222,17 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		p, st, addr, m, c := cmd, stopping, base, msg, cfg
 		mu.Unlock()
 		ready := false
+		maxImages := -1
+		pid := 0
 		var metrics any
 		if p != nil && !st {
+			pid = p.Process.Pid
 			res, e := client.Get(addr + "/v1/models")
 			if e == nil {
 				ready = res.StatusCode == 200
+				if ready {
+					maxImages = imageLimit(res.Body, c.Name)
+				}
 				res.Body.Close()
 			}
 			if ready && c.Flash {
@@ -235,7 +245,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			fmt.Sscanf(line, "MemTotal: %d", &total)
 			fmt.Sscanf(line, "MemAvailable: %d", &avail)
 		}
-		ok(map[string]any{"on": p != nil, "ready": ready, "stop": p != nil && st, "msg": m, "log": tail(), "mem": fmt.Sprintf("%.1f / %.1f GiB", float64(total-avail)/1048576, float64(total)/1048576), "cfg": c, "metrics": metrics})
+		ok(map[string]any{"on": p != nil, "ready": ready, "stop": p != nil && st, "msg": m, "log": tail(), "mem": fmt.Sprintf("%.1f / %.1f GiB", float64(total-avail)/1048576, float64(total)/1048576), "cfg": c, "metrics": metrics, "maxImages": maxImages, "pid": pid})
 		return
 	}
 	if r.URL.Path == "/browse" {
@@ -267,7 +277,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mu.Lock()
-	if r.URL.Path == "/chat" {
+	if r.URL.Path == "/chat" || r.URL.Path == "/probe-openai" || r.URL.Path == "/probe-anthropic" {
+		port := cfg.Port
 		target := base
 		running := cmd != nil && !stopping
 		mu.Unlock()
@@ -275,9 +286,23 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			bad(fmt.Errorf("请先启动引擎"))
 			return
 		}
-		req, _ := http.NewRequestWithContext(r.Context(), "POST", target+"/v1/chat/completions", bytes.NewReader(b))
+		endpoint := target + "/v1/chat/completions"
+		if r.URL.Path != "/chat" {
+			endpoint = fmt.Sprintf("http://127.0.0.1:%d/v1/chat/completions", port)
+			if r.URL.Path == "/probe-anthropic" {
+				endpoint = fmt.Sprintf("http://127.0.0.1:%d/v1/messages", port)
+			}
+		}
+		req, _ := http.NewRequestWithContext(r.Context(), "POST", endpoint, bytes.NewReader(b))
+		if r.URL.Path == "/probe-anthropic" {
+			req.Header.Set("X-Api-Key", key)
+			req.Header.Set("Anthropic-Version", "2023-06-01")
+		}
+		if r.URL.Path == "/probe-openai" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
 		req.Header.Set("Content-Type", "application/json")
-		res, e := (&http.Client{Timeout: 10 * time.Minute}).Do(req)
+		res, e := (&http.Client{Timeout: 10 * time.Minute, CheckRedirect: client.CheckRedirect}).Do(req)
 		if e != nil {
 			bad(e)
 			return
@@ -479,9 +504,10 @@ func validate(c Config) error {
 			dir, label = c.Draft, "DFlash-2"
 		}
 		var cfg struct {
-			Type  string   `json:"model_type"`
-			Arch  []string `json:"architectures"`
-			Quant struct {
+			Vision map[string]json.RawMessage `json:"vision_config"`
+			Type   string                     `json:"model_type"`
+			Arch   []string                   `json:"architectures"`
+			Quant  struct {
 				Method string `json:"quant_method"`
 				Algo   string `json:"quant_algo"`
 			} `json:"quantization_config"`
@@ -515,6 +541,9 @@ func validate(c Config) error {
 		if role == "main" {
 			if cfg.Type != "muse_glimmer" || cfg.Text.Hidden != 6656 || cfg.Text.Layers != 52 || cfg.Text.Vocab != 202048 || cfg.Quant.Method != "modelopt" || cfg.Quant.Algo != "MIXED_PRECISION" {
 				return fmt.Errorf("主模型需要 Muse Glimmer 1.5 30B ModelOpt NVFP4，支持 Bzzimmy 版")
+			}
+			if c.Vision && len(cfg.Vision) == 0 {
+				return fmt.Errorf("主模型缺少 vision_config，请检查权重版本或关闭图片理解")
 			}
 			if !valid(dir + "/tokenizer.json") {
 				return fmt.Errorf("主模型缺少 tokenizer.json")

@@ -300,6 +300,54 @@
         min-width: 100px;
       }
     }
+    #dropzone {
+      border: 1px dashed #92b2c7;
+      border-radius: 12px;
+      padding: 12px;
+      margin: 12px 0;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    #dropzone.dragging {
+      background: #d8fff3;
+      border-color: #008a71;
+    }
+    #pictures,
+    .thumbs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #pictures img,
+    .thumbs img {
+      width: 86px;
+      height: 76px;
+      object-fit: contain;
+      background: #edf3f7;
+      border-radius: 7px;
+    }
+    #pictures button {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 5px;
+      font-size: 12px;
+    }
+    #probeReport {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.75;
+    }
+    #visionStatus {
+      display: block;
+      margin: 10px 0;
+      color: #356079;
+    }
+    #chatTab .row {
+      flex-wrap: wrap;
+    }
   </style>
   <header>
     <div>
@@ -307,7 +355,8 @@
         <path fill="#4de0bf" d="M2 10 20 1l18 9-18 9zM2 16l15 8v15L2 31z" />
         <path fill="#89acfd" d="m23 24 15-8v15l-15 8z" /></svg
       ><b>TensorFold</b><small>GX10 中文控制台</small
-      ><small class="push">GB10　 /　ARM64　 /　v1.2.1</small><button hidden id="logout">退出登录</button>
+      ><small class="push">GB10　 /　ARM64　 /　v1.3.0</small
+      ><button hidden id="logout">退出登录</button>
     </div>
   </header>
   <main>
@@ -326,6 +375,7 @@
         ><small id="counts"></small>
       </div>
     </article>
+    <small id="visionStatus">视觉状态读取中…</small>
     <nav>
       <button class="active">模型配置</button><button>对话测试</button
       ><button>API 接入</button><button>运行日志</button>
@@ -377,14 +427,28 @@
         <button id="save">保存配置</button>
       </section>
     </div>
-    <section class="tab" hidden>
+    <section id="chatTab" class="tab" hidden>
       <div class="row">
         <h2>对话测试</h2>
+        <button id="probe" disabled>视觉自检</button>
         <button id="bench" disabled>对比 DFlash-2</button
         ><button class="push" id="clear">清空</button>
       </div>
+      <div id="probeReport" class="note" role="status" hidden></div>
       <div id="result" class="note" hidden></div>
       <div id="messages"><small>引擎就绪后，在下方输入消息。</small></div>
+      <div id="dropzone">
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          id="files"
+          hidden
+        />
+        <button id="pickImages" disabled>＋ 添加图片</button>
+        <small id="photoHint">拖拽或 Ctrl + V 粘贴图片</small>
+        <div id="pictures"></div>
+      </div>
       <textarea
         id="prompt"
         rows="3"
@@ -404,8 +468,12 @@
         IP。</small
       ><label>Anthropic Base URL（不带 /v1）</label>
       <input id="anthropic" readonly />
-      <small>POST /v1/messages 和 /v1/messages/count_tokens · 使用 x-api-key 或 Bearer 鉴权</small>
-      <label>OpenAI Base URL</label><input id="api" readonly /><label>模型名称</label
+      <small
+        >POST /v1/messages 和 /v1/messages/count_tokens · 使用 x-api-key 或
+        Bearer 鉴权</small
+      >
+      <label>OpenAI Base URL</label><input id="api" readonly /><label
+        >模型名称</label
       ><input id="alias" readonly /><label>API Key</label>
       <div class="row">
         <input id="key" readonly type="password" /><button
@@ -447,7 +515,7 @@
         headers: { "X-TF": "1", "Content-Type": "application/json" },
         body: JSON.stringify(b),
       });
-    const remote = !["localhost","127.0.0.1"].includes(location.hostname);
+    const remote = !["localhost", "127.0.0.1"].includes(location.hostname);
     $("logout").hidden = !remote;
     $("logout").onclick = async () => {
       await fetch("/logout", opts({}));
@@ -468,7 +536,10 @@
     }
     async function post(p, b) {
       let r = await fetch("/" + p, opts(b));
-      if (r.status === 401) {location.reload(); throw Error("请重新登录");}
+      if (r.status === 401) {
+        location.reload();
+        throw Error("请重新登录");
+      }
       let j = await r.json();
       if (j.error) throw Error(j.error);
       return j;
@@ -483,6 +554,7 @@
             .forEach((n, j) => (n.hidden = i !== j));
         }),
     );
+    /* vision.js */
     function data() {
       let o = {};
       for (let k in config) {
@@ -503,14 +575,18 @@
         let s = await post("status");
         if (
           live &&
-          (live.cfg.Model !== s.cfg.Model || live.cfg.Name !== s.cfg.Name)
+          (live.cfg.Model !== s.cfg.Model ||
+            live.cfg.Name !== s.cfg.Name ||
+            live.pid !== s.pid)
         ) {
+          clearPhotos();
           historyList = [];
           $("messages").replaceChildren();
           $("result").hidden = true;
           $("speed").textContent = "";
         }
         live = s;
+        updateVision();
         let c = s.cfg;
         $("state").textContent = s.stop
           ? "正在停止"
@@ -550,7 +626,11 @@
         $("bench").title =
           "单人空闲时运行，2 次预热与 4 次测试，每次最多 128 个 Token";
 
-        $("anthropic").value = "http://" + (remote && c.LAN ? location.hostname : "127.0.0.1") + ":" + c.Port;
+        $("anthropic").value =
+          "http://" +
+          (remote && c.LAN ? location.hostname : "127.0.0.1") +
+          ":" +
+          c.Port;
         $("api").value = $("anthropic").value + "/v1";
         $("alias").value = c.Name;
         $("scope").textContent = c.LAN
@@ -641,8 +721,11 @@
           box.value = s;
           document.body.append(box);
           box.select();
-          try { if (!document.execCommand("copy")) throw Error(); }
-          finally {box.remove();}
+          try {
+            if (!document.execCommand("copy")) throw Error();
+          } finally {
+            box.remove();
+          }
         }
         toast("已复制");
       } catch {
@@ -660,6 +743,7 @@
     }
     $("clear").onclick = () => {
       if (!busy) {
+        clearPhotos();
         historyList = [];
         $("messages").replaceChildren();
         $("speed").textContent = "";
@@ -671,20 +755,35 @@
     };
     $("send").onclick = async () => {
       let t = $("prompt").value.trim();
-      if (!t || busy) return;
+      if (busy || reading || !live?.ready || (!t && !photos.length)) return;
+      if (
+        imageCount() + photos.length > 0 &&
+        (!visionReady() || imageCount() + photos.length > imageCap())
+      )
+        return toast("视觉不可用或超过图片上限，请清空后重试");
+      if (!t) t = "请描述图片中的内容。";
+      const attachments = photos.slice();
+      const content = attachments.length
+        ? [...attachments.map(imagePart), { type: "text", text: t }]
+        : t;
       busy = true;
       $("send").disabled = true;
       $("cancel").hidden = false;
       controller = new AbortController();
       $("prompt").value = "";
-      bubble(t, "user");
+      const question = bubble(t, "user");
+      const thumbs = document.createElement("div");
+      thumbs.className = "thumbs";
+      for (const url of attachments) thumbs.append(thumbnail(url));
+      if (attachments.length) question.append(thumbs);
+      updateVision();
       let usage, spec;
       $("bench").disabled = true;
       let ans = bubble("生成中…", ""),
         out = "",
         thought = "",
         start = performance.now(),
-        messages = [...historyList, { role: "user", content: t }];
+        messages = [...historyList, { role: "user", content }];
       try {
         let r = await fetch("/chat", {
           ...opts({
@@ -721,9 +820,11 @@
             $("messages").scrollTop = $("messages").scrollHeight;
           }
         }
-        if (out)
+        if (out) {
           historyList = [...messages, { role: "assistant", content: out }];
-        else if (!thought) ans.textContent = "没有收到文本，请查看日志";
+          photos = [];
+          renderPhotos();
+        } else if (!thought) ans.textContent = "没有收到文本，请查看日志";
         $("speed").textContent =
           "用时 " +
           ((performance.now() - start) / 1000).toFixed(1) +
@@ -735,6 +836,7 @@
             ? " · 本次接受 " + spec.accepted + " / " + spec.drafted
             : "");
       } catch (e) {
+        if (!$("prompt").value) $("prompt").value = t;
         ans.textContent =
           out + (e.name === "AbortError" ? "（已中断）" : e.message);
       } finally {

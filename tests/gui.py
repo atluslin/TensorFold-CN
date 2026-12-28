@@ -1,3 +1,4 @@
+from vision import check_vision
 from playwright.sync_api import sync_playwright
 import time,os
 with sync_playwright() as p:
@@ -24,12 +25,28 @@ with sync_playwright() as p:
  t.wait_for_selector("text=已验证 8")
  t.click("#bench");t.wait_for_selector("text=速度比")
  assert "接受 12 / 16" in t.locator("#result").inner_text()
+ check_vision(t)
  t.click('#stop');t.wait_for_selector('text=未运行')
  t.click('nav button:text-is("模型配置")')
+ t.uncheck("#Vision")
+ t.click("#start");t.wait_for_selector("text=运行中")
+ assert "--drafter " in t.inner_text("#logs") and "--vision" not in t.inner_text("#logs")
+ assert t.is_disabled("#pickImages")
+ t.click("#stop");t.wait_for_selector("text=未运行")
+ t.click('nav button:text-is("模型配置")')
+ t.check("#Vision")
  t.uncheck('#Flash');t.fill('#Draft','/nonexistent')
  t.click('#start');t.wait_for_selector('text=运行中')
  assert '--no-drafts' in t.locator('#logs').text_content()
  assert '--drafter ' not in t.locator('#logs').text_content()
+ t.click('nav button:text-is("对话测试")')
+ t.click("#probe");t.wait_for_selector("text=未做投机对照")
+ assert t.inner_text("#probeReport").count("识别正确")==2
+ t.click("#stop");t.wait_for_selector("text=未运行")
+ t.click('nav button:text-is("模型配置")')
+ t.uncheck("#Vision");t.click("#start");t.wait_for_selector("text=运行中")
+ assert "--vision" not in t.inner_text("#logs")
+ assert t.is_disabled("#probe") and t.is_disabled("#pickImages")
  t.click('#stop');t.wait_for_selector('text=未运行')
  t.set_viewport_size({'width':390,'height':840})
  t.click('nav button:text-is("模型配置")')

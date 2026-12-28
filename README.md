@@ -2,7 +2,7 @@
 
 在华硕 Ascent GX10 或 NVIDIA DGX Spark 上管理本地 Muse Glimmer 1.5 NVFP4 模型。用浏览器选择模型目录、检查权重、启停推理、查看日志，并对比 DFlash-2 开关前后的速度。
 
-**v1.2.1** 修复管理密钥换行与运行中更新后登录失败的问题。v1.2.0 新增局域网管理登录和 Anthropic Messages 接口。保留 OpenAI 兼容入口。项目为社区构建，未附模型、驱动或 CUDA 系统库。
+**v1.3.0** 支持上传、拖拽和粘贴图片，多图对话及双接口视觉自检。开启 DFlash-2 后可用同一张图对照测试带图投机解码。保留独立管理密钥和局域网控制台。社区构建，未附模型、驱动或 CUDA 系统库。
 
 | 用途 | 默认地址 | 访问方式 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@
 升级前先等当前请求结束，以原用户执行 `tf-gx10 stop`。安装会保留原有模型、配置和 API 密钥。新装直接执行下面三行，只有安装命令使用 sudo。
 
 ```bash
-sudo apt install ./tf-gx10_1.2.1-1_arm64.deb
+sudo apt install ./tf-gx10_1.3.0-1_arm64.deb
 tf-gx10 start
 tf-gx10 check
 ```
@@ -64,6 +64,59 @@ ssh -N -L 8091:127.0.0.1:8091 -L 8090:127.0.0.1:8090 用户名@GX10地址
 2. 如有 Meta 的 Muse-Glimmer-1.5-30B-NVFP4-assistant，选择包含 config.json 与 safetensors 的辅助模型文件夹。只有主模型时关掉「投机解码」。图片理解可单独关闭。
 3. 点击「检查模型文件」后「保存并启动」。结构检查与完整校验的区别见下文。内存占用为系统统一内存总用量。初始上下文 131072，并发 4，端口 8090。修改已运行的配置须先停止引擎。首次不自动加载模型。
 4. 查看「运行日志」。运行中可进入「对话测试」。默认关闭思考，测试输出上限 2048 tokens。网页对话保存在当前页面内存，刷新即清除，推理引擎本身可写入磁盘缓存。
+
+## 用图片对话
+
+1. 在「模型配置」勾选「图片理解」。如需投机解码，同时勾选「投机解码」并选择 DFlash-2 目录。点「保存并启动」。升级会沿用保存的开关，修改前先停止引擎。
+2. 查看顶部「图片理解」状态。控制台读取运行中模型 `/v1/models` 的 `capabilities.limits.max_images_per_request`。正数表示引擎报告可用，空值表示未加载，缺少字段时显示能力未知。此处只能确认引擎报告，实际识别请用自检。日志中的 `vision tower skipped` 可能仅指文本权重加载阶段。
+3. 进入「对话测试」，点「添加图片」、拖入文件，或用 Ctrl + V 粘贴截图。缩略图下方可以移除单张图片。可直接发送图片，也可以输入问题，例如“逐项比较这两张截图中的报错”。
+4. 图片随历史消息一起发送，同一次请求最多 4 张。点「清空」开始新的对话。清空网页只清除页面会话，引擎可能保留本地缓存。
+
+网页接受 PNG、JPEG、WebP。每张原图最多 10 MiB，长边不超过 8192 像素，总像素不超过 16,777,216。浏览器把透明背景铺白并转成 PNG，长边缩至 2048 像素以内，按需继续缩小至单张编码后不超过 4 MiB，缩放后短边至少 28 像素。小字不清晰时先裁剪重点区域。网页对话请求体上限为 24 MiB。多图共享视觉 token 预算，图片过多或上下文不足时请减少图片或清空对话。
+
+### 一键检查视觉与 DFlash-2
+
+点「对话测试 → 视觉自检」。控制台生成一张随机排列的四色图，只把图片和问题发给本机 API。自检不使用当前聊天内容。为避免干扰正在处理的请求，建议空闲时运行。
+
+| 检查 | 判断依据 |
+| --- | --- |
+| OpenAI 基线 | 开启 DFlash-2 时，用 `draft:false` 单独关闭该请求的草稿。预期色序正确，草稿数为 0 |
+| OpenAI 默认 | 发送同一张图和相同问题，检查色序和当次响应的 `speculative.drafted`、`accepted`。若两次都有 token 哈希则一并对比 |
+| Anthropic Messages | 使用 `x-api-key` 和 Base64 图片块请求 `/v1/messages`，单独校验返回的色序 |
+
+两个 OpenAI 请求都正确、基线没有草稿且默认请求确实产生草稿，才会报告共同测试通过。若 token 哈希不一致会单独提示复核。Anthropic 的结果独立显示，不能据此判断该请求采用了哪种投机算法。关闭 DFlash-2 时只做两种 API 的视觉识别。
+
+- 色卡正确但没有草稿，表示本次没有证实投机参与。短输出可能来不及生成草稿，可用较长的图片分析问题再看「本次接受」。
+- 有草稿不等于有提速。若接受数为 0，说明本次没有采用草稿。原有「对比 DFlash-2」仍是文本测速，不能作为视觉任务的速度比。
+- 若只在同时开启时出错，先降低并发至 1、上下文至 32768，单独启用视觉再测。检查辅助权重和运行日志。视觉关闭时，文本对话仍可使用。
+- 直接调用 API 的 JPEG、WebP 请求需要设备上的相应解码库。浏览器上传会转为 PNG。使用本地 Base64 数据，不启用远程图片 URL 抓取。
+
+### 用自己的图片测试两个 API
+
+在 GX10 终端运行以下脚本，替换图片路径和模型名。脚本使用 Python 3 标准库，按默认端口发送同一张 PNG。浏览器自检和这个示例都经过带密钥的 API 代理。
+
+```bash
+python3 - ./test.png <<'PY'
+import base64, json, pathlib, subprocess, sys, urllib.request
+model = "glimmer-uncensored"
+key = subprocess.check_output(["tf-gx10", "key"], text=True).strip()
+data = base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode()
+for ant in (False, True):
+    path = "/v1/messages" if ant else "/v1/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if ant:
+        headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+        image = {"type":"image","source":{"type":"base64","media_type":"image/png","data":data}}
+    else:
+        headers["Authorization"] = "Bearer " + key
+        image = {"type":"image_url","image_url":{"url":"data:image/png;base64,"+data}}
+    content = [image, {"type":"text","text":"详细描述这张图片。"}]
+    body = dict(model=model, max_tokens=512, messages=[dict(role="user",content=content)])
+    req = urllib.request.Request("http://127.0.0.1:8090"+path, json.dumps(body).encode(), headers)
+    with urllib.request.urlopen(req, timeout=600) as res:
+        print(path, json.dumps(json.load(res), ensure_ascii=False, indent=2))
+PY
+```
 
 ## Bzzimmy 与投机解码
 
@@ -155,8 +208,8 @@ bash package.sh
 ## 测试与验证范围
 
 - `go test ./...` 检查权重校验、缓存隔离、投机统计、管理鉴权和 Anthropic 代理。代理测试使用模拟上游。
-- `bash tests/run.sh` 在 Linux amd64 上运行浏览器测试，需安装 Python Playwright 和 Chromium，可用 `CHROME` 指定浏览器路径。请空出 8090、8091 端口并使用支持稀疏文件的文件系统。测试使用模拟引擎和模拟内网地址。
-- v1.2.1 重新编译 ARM64 控制台，复用 v1.1.0 的 TensorFold 1.4.6 和 xgrammar。未在 GB10 上验证实际权重加载、推理速度或 Claude Code 端到端工具调用。
+- `bash tests/run.sh` 在 Linux amd64 上运行浏览器测试，需安装 Python Playwright、Pillow、curl 和 Chromium，可用 `CHROME` 指定浏览器路径。请空出 8090、8091 端口并使用支持稀疏文件的文件系统。测试使用模拟引擎和模拟内网地址。
+- v1.3.0 重新编译 ARM64 控制台，复用 v1.2.1 的 TensorFold 1.4.6 和 xgrammar。浏览器回归用模拟引擎解码实际 PNG 像素并返回模拟草稿统计，覆盖视觉和投机四种开关组合、无草稿、token 不一致与 API 报错。ARM64 模拟环境无 GB10 驱动，真实权重加载、带图投机兼容性、速度及 Claude Code 工具调用仍需实机验证。
 
 ## 许可与致谢
 
@@ -165,4 +218,3 @@ bash package.sh
 - [TensorFold](https://github.com/ashhart/TensorFold) 提供推理引擎。
 - [Jay Leaton 的 Glimmer 配方](https://github.com/jayleaton/muse-glimmer-30b-tensorfold) 提供模型适配补丁。
 - [xgrammar](https://github.com/mlc-ai/xgrammar) 与 [DLPack](https://github.com/dmlc/dlpack) 提供结构化生成相关依赖。
-"# TensorFold-CN" 

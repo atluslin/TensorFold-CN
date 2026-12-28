@@ -125,7 +125,7 @@ func start() error {
 	msg = ""
 	stopping = false
 	dest, _ := url.Parse(base)
-	proxy = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: gateway(dest, key)}
+	proxy = &http.Server{ReadTimeout: 90 * time.Second, ReadHeaderTimeout: 10 * time.Second, Handler: gateway(dest, key)}
 	go proxy.Serve(ln)
 	go func() {
 		err := p.Wait()

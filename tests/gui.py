@@ -1,3 +1,4 @@
+from claude_images import check_claude_images
 from vision import check_vision
 from playwright.sync_api import sync_playwright
 import time,os
@@ -26,6 +27,7 @@ with sync_playwright() as p:
  t.click("#bench");t.wait_for_selector("text=速度比")
  assert "接受 12 / 16" in t.locator("#result").inner_text()
  check_vision(t)
+ check_claude_images(t)
  t.click('#stop');t.wait_for_selector('text=未运行')
  t.click('nav button:text-is("模型配置")')
  t.uncheck("#Vision")

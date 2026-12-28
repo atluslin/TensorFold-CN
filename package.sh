@@ -14,4 +14,4 @@ install -Dm755 out/libtfgrammar.so "$dir/opt/tf-gx10/lib/libtfgrammar.so"
 mkdir -p "$dir/usr/share/doc/tf-gx10"
 cp -r licenses README.md "$dir/usr/share/doc/tf-gx10/"
 (cd "$dir" && find opt usr -type f -print0|sort -z|xargs -0 md5sum > DEBIAN/md5sums)
-dpkg-deb -Zxz -z5 --threads-max=2 --root-owner-group --build "$dir" tf-gx10_1.3.0-1_arm64.deb
+dpkg-deb -Zxz -z5 --threads-max=2 --root-owner-group --build "$dir" tf-gx10_1.3.1-1_arm64.deb

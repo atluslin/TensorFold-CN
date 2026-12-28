@@ -172,6 +172,13 @@ func gateway(dest *url.URL, apiKey string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		if (messages || path == "/v1/chat/completions") && r.Method == "POST" {
+			err := normalizeMedia(r)
+			if err != nil {
+				fail(400, "invalid_request_error", err.Error())
+				return
+			}
+		}
 		for _, h := range []string{"Authorization", "X-Api-Key", "Cookie", "Proxy-Authorization"} {
 			r.Header.Del(h)
 		}

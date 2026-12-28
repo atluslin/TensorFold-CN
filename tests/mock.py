@@ -43,7 +43,7 @@ class Engine(http.server.BaseHTTPRequestHandler):
         accepted += b
         stats = {'drafted':a,'accepted':b,'rounds':2}
         parts = [p for m in o['messages'] if isinstance(m['content'],list)
-                 for p in m['content'] if p['type'] in ('image','image_url')]
+                 for part in m['content'] for p in (part['content'] if part['type']=='tool_result' else [part]) if p['type'] in ('image','image_url')]
         assert not parts or (vision and len(parts)<=4)
         pictures = [decode(p) for p in parts]
         if not o.get('stream'):

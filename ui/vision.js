@@ -1,8 +1,20 @@
+function budgetHint() {
+  const n = Number($("VisionTokens").value);
+  $("budgetHint").textContent =
+    Number.isInteger(n) && n >= 256 && n <= 4096
+      ? "按实际张数均分 · 4 张最多 " +
+        Math.floor(n / 4) +
+        " / 张 · 16 张最多 " +
+        Math.floor(n / 16) +
+        " / 张。修改后保存并重新启动引擎。"
+      : "请输入 256–4096 的整数。";
+}
+$("VisionTokens").oninput = budgetHint;
 // The image allowance includes prior turns, which are replayed on each request.
 let photos = [],
   reading = false,
   photoEpoch = 0;
-const imageCap = () => Math.min(4, Math.max(0, live?.maxImages || 0));
+const imageCap = () => Math.min(16, Math.max(0, live?.maxImages || 0));
 const visionReady = () => live?.ready && live.cfg.Vision && imageCap() > 0;
 const imageCount = () =>
   historyList.reduce(
@@ -24,7 +36,11 @@ function updateVision() {
         : !live.maxImages
           ? "未加载，请查看运行日志"
           : "已加载 · 每次请求最多 " + imageCap() + " 张（含历史）";
-  $("visionStatus").textContent = "图片理解 · " + state;
+  $("visionStatus").textContent =
+    "图片理解 · " +
+    state +
+    (visionReady() ? " · 共享预算 " + live.cfg.VisionTokens + " Token" : "");
+  $("probe16").disabled = busy || reading || !visionReady() || imageCap() < 16;
   $("pickImages").disabled =
     busy ||
     reading ||
@@ -39,7 +55,12 @@ function updateVision() {
         (imageCount() + photos.length) +
         "/" +
         imageCap() +
-        " 张 · PNG / JPEG / WebP · 清空可释放历史";
+        " 张 · PNG / JPEG / WebP · 清空可释放历史" +
+        (imageCount() + photos.length
+          ? " · 每张最多 " +
+            Math.floor(live.cfg.VisionTokens / (imageCount() + photos.length)) +
+            " Token"
+          : "");
 }
 function thumbnail(url) {
   const img = new Image();
@@ -170,17 +191,48 @@ function colorChart() {
   });
   return { url: c.toDataURL(), expected: colors.map((x) => x[0]).join(" ") };
 }
-$("probe").onclick = async () => {
+function sixteenCharts() {
+  const colors = [
+    ["RED", "#ff0000"],
+    ["BLUE", "#0000ff"],
+    ["GREEN", "#00cc00"],
+    ["YELLOW", "#ffff00"],
+  ];
+  const urls = [],
+    names = [];
+  const c = document.createElement("canvas");
+  c.width = 224;
+  c.height = 224;
+  const ctx = c.getContext("2d");
+  for (let i = 0; i < 16; i++) {
+    const [name, fill] = colors[Math.floor(Math.random() * 4)];
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, 224, 224);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "18px sans-serif";
+    ctx.fillText(String(i + 1), 10, 24);
+    names.push(name);
+    urls.push(c.toDataURL());
+  }
+  return { urls, expected: names.join(" ") };
+}
+$("probe").onclick = () => runProbe(false);
+$("probe16").onclick = () => runProbe(true);
+async function runProbe(multi) {
   if (!visionReady() || busy || reading) return;
   const pid = live.pid,
     flash = live.cfg.Flash,
     model = live.cfg.Name;
-  const { url, expected } = colorChart();
+  const chart = multi ? sixteenCharts() : colorChart();
+  const expected = chart.expected,
+    urls = multi ? chart.urls : [chart.url];
   const report = $("probeReport");
   report.hidden = false;
-  report.textContent = "本机随机色卡 · 预期 " + expected + "\n";
-  const prompt =
-    "Read the four vertical bands from left to right. Output only the four color names in English, separated by spaces. Choose from RED, BLUE, GREEN, YELLOW.";
+  report.textContent =
+    (multi ? "16 图联合自检" : "单图自检") + " · 预期 " + expected + "\n";
+  const prompt = multi
+    ? "Read all 16 images in order. Output exactly 16 English background color names separated by spaces, including repeats. Use RED, BLUE, GREEN, YELLOW. No numbering."
+    : "Read the four vertical bands from left to right. Output only the four color names in English, separated by spaces. Choose from RED, BLUE, GREEN, YELLOW.";
   const ctrl = new AbortController();
   controller = ctrl;
   busy = true;
@@ -193,23 +245,25 @@ $("probe").onclick = async () => {
       : baseline
         ? "OpenAI 基线"
         : "OpenAI 默认";
-    const image = anthropic
-      ? {
-          type: "image",
-          source: {
-            type: "base64",
-            media_type: "image/png",
-            data: url.split(",")[1],
-          },
-        }
-      : imagePart(url);
+    const images = urls.map((url) =>
+      anthropic
+        ? {
+            type: "image",
+            source: {
+              type: "base64",
+              media_type: "image/png",
+              data: url.split(",")[1],
+            },
+          }
+        : imagePart(url),
+    );
     const body = {
       model,
       temperature: 0,
-      max_tokens: 128,
+      max_tokens: multi ? 256 : 128,
       stream: false,
       messages: [
-        { role: "user", content: [image, { type: "text", text: prompt }] },
+        { role: "user", content: [...images, { type: "text", text: prompt }] },
       ],
     };
     if (!anthropic)
@@ -301,4 +355,4 @@ $("probe").onclick = async () => {
     updateVision();
     refresh();
   }
-};
+}

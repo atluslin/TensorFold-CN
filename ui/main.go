@@ -37,11 +37,13 @@ type Config struct {
 	Model, Draft, Name       string
 	Port, Context, Parallel  int
 	Flash, Vision, LAN, Auto bool
+	VisionTokens             int
+	AutoHistory              bool
 }
 
 var home, _ = os.UserHomeDir()
 var root = home + "/.local/share/tf-gx10"
-var cfg = Config{home + "/models/Glimmer-Uncensored-NVFP4", home + "/models/Glimmer-DFlash2", "glimmer-uncensored", 8090, 131072, 4, true, true, false, false}
+var cfg = Config{home + "/models/Glimmer-Uncensored-NVFP4", home + "/models/Glimmer-DFlash2", "glimmer-uncensored", 8090, 131072, 4, true, true, false, false, 4096, true}
 var mu sync.Mutex
 var cmd *exec.Cmd
 var proxy *http.Server
@@ -60,6 +62,10 @@ func expand(s string) string {
 	return s
 }
 func check(c Config) error {
+	if c.VisionTokens < 256 || c.VisionTokens > 4096 {
+		return fmt.Errorf("视觉 Token 预算范围为 256–4096")
+	}
+
 	if !regexp.MustCompile("^[a-zA-Z0-9._/-]{1,96}$").MatchString(c.Name) || c.Port < 1024 || c.Port > 65535 || c.Port == 8091 || c.Context < 2048 || c.Context > 1048576 || c.Parallel < 1 || c.Parallel > 16 {
 		return fmt.Errorf("请检查模型名称、端口、上下文及并发数，8091 为控制台保留")
 	}
@@ -106,7 +112,7 @@ func start() error {
 		args = append(args, "--no-drafts")
 	}
 	if cfg.Vision {
-		args = append(args, "--vision", "--vision-max-images", "4")
+		args = append(args, "--vision", "--vision-max-images", "16", "--vision-image-tokens", strconv.Itoa(cfg.VisionTokens), "--vision-image-share", "request")
 	}
 	f, e := os.OpenFile(root+"/engine.log", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if e != nil {
@@ -125,7 +131,7 @@ func start() error {
 	msg = ""
 	stopping = false
 	dest, _ := url.Parse(base)
-	proxy = &http.Server{ReadTimeout: 90 * time.Second, ReadHeaderTimeout: 10 * time.Second, Handler: gateway(dest, key)}
+	proxy = &http.Server{ReadTimeout: 90 * time.Second, ReadHeaderTimeout: 10 * time.Second, Handler: gateway(dest, key, cfg.AutoHistory)}
 	go proxy.Serve(ln)
 	go func() {
 		err := p.Wait()
@@ -184,7 +190,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	bad := func(e error) { ok(map[string]string{"error": e.Error()}) }
 	limit := int64(4 << 20)
 	if r.URL.Path == "/chat" {
-		limit = 24 << 20
+		limit = 72 << 20
 	}
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
@@ -192,7 +198,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/verify" {
-		var c Config
+		c := Config{VisionTokens: 4096, AutoHistory: true}
 		if json.Unmarshal(b, &c) != nil {
 			bad(fmt.Errorf("参数错误"))
 			return
@@ -279,26 +285,22 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	if r.URL.Path == "/chat" || r.URL.Path == "/probe-openai" || r.URL.Path == "/probe-anthropic" {
 		port := cfg.Port
-		target := base
 		running := cmd != nil && !stopping
 		mu.Unlock()
 		if !running {
 			bad(fmt.Errorf("请先启动引擎"))
 			return
 		}
-		endpoint := target + "/v1/chat/completions"
-		if r.URL.Path != "/chat" {
-			endpoint = fmt.Sprintf("http://127.0.0.1:%d/v1/chat/completions", port)
-			if r.URL.Path == "/probe-anthropic" {
-				endpoint = fmt.Sprintf("http://127.0.0.1:%d/v1/messages", port)
-			}
+		endpoint := fmt.Sprintf("http://127.0.0.1:%d/v1/chat/completions", port)
+		if r.URL.Path == "/probe-anthropic" {
+			endpoint = fmt.Sprintf("http://127.0.0.1:%d/v1/messages", port)
 		}
 		req, _ := http.NewRequestWithContext(r.Context(), "POST", endpoint, bytes.NewReader(b))
 		if r.URL.Path == "/probe-anthropic" {
 			req.Header.Set("X-Api-Key", key)
 			req.Header.Set("Anthropic-Version", "2023-06-01")
 		}
-		if r.URL.Path == "/probe-openai" {
+		if r.URL.Path != "/probe-anthropic" {
 			req.Header.Set("Authorization", "Bearer "+key)
 		}
 		req.Header.Set("Content-Type", "application/json")
@@ -331,7 +333,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		ok(map[string]any{"cfg": cfg, "key": key, "home": home})
 		return
 	case "/save", "/start", "/check":
-		var c Config
+		c := Config{VisionTokens: 4096, AutoHistory: true}
 		if json.Unmarshal(b, &c) != nil {
 			bad(fmt.Errorf("参数错误"))
 			return
@@ -650,7 +652,7 @@ func inspect(path string, spec fileSpec, index map[string]string) error {
 }
 func cachePath(c Config) string {
 	h := sha256.New()
-	fmt.Fprintln(h, c.Model, c.Flash, c.Vision, c.Context, c.Parallel)
+	fmt.Fprintln(h, c.Model, c.Flash, c.Vision, c.VisionTokens, c.Context, c.Parallel)
 	dirs := []string{c.Model}
 	if c.Flash {
 		dirs = append(dirs, c.Draft)

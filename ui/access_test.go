@@ -97,7 +97,7 @@ func TestMessages(t *testing.T) {
 	defer backend.Close()
 	dest, _ := url.Parse(backend.URL)
 	k := secret()
-	api := gateway(dest, k)
+	api := gateway(dest, k, true)
 	for _, tc := range []struct {
 		path, header, value, want string
 		code                      int

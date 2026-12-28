@@ -10,6 +10,7 @@ import (
 	_ "image/jpeg"
 	"image/png"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 
@@ -19,16 +20,16 @@ import (
 
 // Only touch image parts, never tool inputs, schemas, signatures or text.
 type mediaBudget struct {
-	count, size, pixels int
-	changed             bool
+	count, size, pixels, total int
+	changed                    bool
 }
 
 var codecSlots = make(chan struct{}, 2)
 
 func (m *mediaBudget) convert(data, mime string) (string, string, error) {
 	m.count++
-	if m.count > 4 {
-		return "", "", fmt.Errorf("too many images including history (maximum 4)")
+	if m.count > maxImages {
+		return "", "", fmt.Errorf("too many images including history (maximum 16)")
 	}
 	if strings.HasPrefix(data, "data:") {
 		head, body, ok := strings.Cut(data, ",")
@@ -50,48 +51,61 @@ func (m *mediaBudget) convert(data, mime string) (string, string, error) {
 		return "", "", fmt.Errorf("image exceeds 10 MiB")
 	}
 	kind := http.DetectContentType(raw)
-	if kind == "image/jpeg" || kind == "image/webp" {
+	n := max(1, m.total)
+	byteLimit := min(10<<20, (20<<20)/n)
+	pixelLimit := (32 << 20) / n
+	if kind == "image/jpeg" || kind == "image/webp" || kind == "image/png" {
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 		if err != nil {
-			return "", "", fmt.Errorf("invalid or unsupported JPEG/WebP header; use a static PNG")
+			return "", "", fmt.Errorf("invalid or unsupported JPEG/WebP/PNG header; use a static PNG")
 		}
 		w, h := cfg.Width, cfg.Height
-		if w <= 0 || h <= 0 || w > 8192 || h > 8192 || w*h > 16<<20 || m.pixels+w*h > 32<<20 {
+		if w <= 0 || h <= 0 || w > 8192 || h > 8192 || w*h > 16<<20 {
 			return "", "", fmt.Errorf("image dimensions exceed vision limits")
 		}
-		m.pixels += w * h
-		im, _, err := image.Decode(bytes.NewReader(raw))
-		if err != nil {
-			return "", "", fmt.Errorf("JPEG/WebP data damaged or unsupported; use a static PNG")
+		if kind == "image/png" && w*h <= pixelLimit && len(raw) <= byteLimit {
+			m.pixels += w * h
+		} else {
+			im, _, err := image.Decode(bytes.NewReader(raw))
+			if err != nil {
+				return "", "", fmt.Errorf("JPEG/WebP/PNG data damaged or unsupported; use a static PNG")
+			}
+			if kind == "image/webp" {
+				im = webpColors(im)
+			}
+			if w*h > pixelLimit {
+				scale := math.Sqrt(float64(pixelLimit) / float64(w*h))
+				w, h = int(float64(w)*scale), int(float64(h)*scale)
+				if w < 28 || h < 28 {
+					return "", "", fmt.Errorf("crop the image or send fewer images")
+				}
+			}
+			for {
+				frame := image.NewRGBA(image.Rect(0, 0, w, h))
+				draw.Draw(frame, frame.Bounds(), image.White, image.Point{}, draw.Src)
+				if w == cfg.Width && h == cfg.Height {
+					draw.Draw(frame, frame.Bounds(), im, im.Bounds().Min, draw.Over)
+				} else {
+					xdraw.ApproxBiLinear.Scale(frame, frame.Bounds(), im, im.Bounds(), draw.Over, nil)
+				}
+				var out bytes.Buffer
+				enc := png.Encoder{CompressionLevel: png.BestSpeed}
+				if err := enc.Encode(&out, frame); err != nil {
+					return "", "", fmt.Errorf("PNG conversion failed")
+				}
+				if out.Len() <= byteLimit {
+					raw = out.Bytes()
+					break
+				}
+				w, h = w*3/4, h*3/4
+				if w < 28 || h < 28 {
+					return "", "", fmt.Errorf("image aspect ratio unsupported; crop and retry")
+				}
+			}
+			m.pixels += w * h
+			kind = "image/png"
+			m.changed = true
 		}
-		if kind == "image/webp" {
-			im = webpColors(im)
-		}
-		// Reserve five MiB per image, so four images fit the native 20 MiB budget.
-		for {
-			frame := image.NewRGBA(image.Rect(0, 0, w, h))
-			draw.Draw(frame, frame.Bounds(), image.White, image.Point{}, draw.Src)
-			if w == cfg.Width && h == cfg.Height {
-				draw.Draw(frame, frame.Bounds(), im, im.Bounds().Min, draw.Over)
-			} else {
-				xdraw.ApproxBiLinear.Scale(frame, frame.Bounds(), im, im.Bounds(), draw.Over, nil)
-			}
-			var out bytes.Buffer
-			enc := png.Encoder{CompressionLevel: png.BestSpeed}
-			if err := enc.Encode(&out, frame); err != nil {
-				return "", "", fmt.Errorf("PNG conversion failed")
-			}
-			if out.Len() <= 5<<20 {
-				raw = out.Bytes()
-				break
-			}
-			w, h = w*3/4, h*3/4
-			if w < 28 || h < 28 {
-				return "", "", fmt.Errorf("image aspect ratio unsupported; crop and retry")
-			}
-		}
-		kind = "image/png"
-		m.changed = true
 	} else if kind != "image/png" && kind != "image/gif" && !strings.HasPrefix(mime, "image/bmp") && !strings.HasPrefix(mime, "image/tiff") {
 		return "", "", fmt.Errorf("unrecognized image bytes; export as PNG and reattach")
 	}
@@ -151,15 +165,15 @@ func (m *mediaBudget) parts(content any, nested bool) error {
 	return nil
 }
 
-func normalizeMedia(r *http.Request) error {
+func normalizeMedia(r *http.Request, auto bool, headers http.Header) error {
 	if r.Body == nil || r.Method != "POST" || (r.Header.Get("Content-Encoding") != "" && r.Header.Get("Content-Encoding") != "identity") {
 		return nil
 	}
-	const max = 32 << 20
-	data, err := io.ReadAll(io.LimitReader(r.Body, max+1))
+	const maxInput = 128 << 20
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxInput+1))
 	r.Body.Close()
-	if err != nil || len(data) > max {
-		return fmt.Errorf("request unreadable or larger than 32 MiB")
+	if err != nil || len(data) > maxInput {
+		return fmt.Errorf("request unreadable or larger than 128 MiB")
 	}
 	if bytes.Contains(data, []byte(`"image"`)) || bytes.Contains(data, []byte(`"image_url"`)) {
 		select {
@@ -176,6 +190,11 @@ func normalizeMedia(r *http.Request) error {
 		}
 		var budget mediaBudget
 		messages, _ := payload["messages"].([]any)
+		budget.total, err = manageHistory(messages, auto, headers)
+		if err != nil {
+			return err
+		}
+		budget.changed = headers.Get("X-TF-History-Images-Omitted") != ""
 		for _, entry := range messages {
 			msg, _ := entry.(map[string]any)
 			if err := budget.parts(msg["content"], false); err != nil {
@@ -184,10 +203,13 @@ func normalizeMedia(r *http.Request) error {
 		}
 		if budget.changed {
 			data, err = json.Marshal(payload)
-			if err != nil || len(data) > max {
+			if err != nil || len(data) > 32<<20 {
 				return fmt.Errorf("converted request exceeds 32 MiB; use fewer images")
 			}
 		}
+	}
+	if len(data) > 32<<20 {
+		return fmt.Errorf("native request exceeds 32 MiB after normalization")
 	}
 	r.Body = io.NopCloser(bytes.NewReader(data))
 	r.ContentLength = int64(len(data))

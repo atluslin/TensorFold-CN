@@ -5,7 +5,9 @@ from PIL import Image
 
 vision = '--vision' in sys.argv
 if vision:
-    assert sys.argv[sys.argv.index('--vision-max-images') + 1] == '4'
+    assert sys.argv[sys.argv.index('--vision-max-images') + 1] == '16'
+    assert 256<=int(sys.argv[sys.argv.index('--vision-image-tokens')+1])<=4096
+    assert sys.argv[sys.argv.index('--vision-image-share')+1]=='request'
 drafted = accepted = 0
 
 def decode(part):
@@ -31,7 +33,7 @@ class Engine(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(f'tensorfold:mtp_drafted_total {drafted}\ntensorfold:mtp_accepted_total {accepted}\n'.encode())
         else:
-            limits = {'max_images_per_request':4 if vision else None}
+            limits = {'max_images_per_request':16 if vision else None}
             self.reply({'data':[{'id':sys.argv[sys.argv.index('--name')+1], 'capabilities':{'limits':limits}}]})
 
     def do_POST(self):
@@ -44,13 +46,16 @@ class Engine(http.server.BaseHTTPRequestHandler):
         stats = {'drafted':a,'accepted':b,'rounds':2}
         parts = [p for m in o['messages'] if isinstance(m['content'],list)
                  for part in m['content'] for p in (part['content'] if part['type']=='tool_result' else [part]) if p['type'] in ('image','image_url')]
-        assert not parts or (vision and len(parts)<=4)
+        assert not parts or (vision and len(parts)<=16)
         pictures = [decode(p) for p in parts]
         if not o.get('stream'):
-            assert len(pictures)==1
+            assert len(pictures) in (1,16)
             img = pictures[0]
             palette = {(255,0,0):'RED',(0,0,255):'BLUE',(0,204,0):'GREEN',(255,255,0):'YELLOW'}
-            result = ' '.join(palette[img.getpixel((84+168*i,112))] for i in range(4))
+            if len(pictures)==1:
+                result = ' '.join(palette[img.getpixel((84+168*i,112))] for i in range(4))
+            if len(pictures)==16:
+                result=' '.join(palette[p.getpixel((112,112))] for p in pictures)
             if self.path == '/v1/messages':
                 assert parts[0]['type']=='image' and self.headers['anthropic-version']=='2023-06-01'
                 return self.reply({'content':[{'type':'text','text':result}]})

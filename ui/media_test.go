@@ -55,7 +55,7 @@ func TestClaudeImages(t *testing.T) {
 	}))
 	defer upstream.Close()
 	u, _ := url.Parse(upstream.URL)
-	proxy := gateway(u, "test")
+	proxy := gateway(u, "test", true)
 	for _, c := range []struct {
 		path, part string
 		code       int
@@ -63,7 +63,7 @@ func TestClaudeImages(t *testing.T) {
 		{"/v1/messages", block, 200}, {"/v1/messages?beta=true", tool, 200}, {"/v1/messages/count_tokens", tool, 200},
 		{"/v1/chat/completions", `{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,` + jpegData + `"}}`, 200},
 		{"/v1/messages", strings.Replace(block, jpegData, "broken!", 1), 400},
-		{"/v1/messages", strings.Repeat(block+",", 4) + block, 400},
+		{"/v1/messages", strings.Repeat(block+",", 16) + block, 400},
 	} {
 		req := httptest.NewRequest("POST", c.path, strings.NewReader(`{"seed":9007199254740993,"messages":[{"role":"user","content":[`+c.part+`]}]}`))
 		req.Header.Set("X-Api-Key", "test")

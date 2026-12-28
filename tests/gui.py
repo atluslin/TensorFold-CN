@@ -9,6 +9,10 @@ with sync_playwright() as p:
  t.set_default_timeout(18000)
  t.goto('http://127.0.0.1:8091/')
  t.wait_for_function("document.querySelector('#Model').value.length>0")
+ assert t.input_value('#VisionTokens')=='4096'
+ assert t.is_checked('#AutoHistory')
+ t.fill('#VisionTokens','2048')
+ t.wait_for_selector('text=16 张最多 128')
  t.screenshot(path="gui.png")
  t.locator('button:text-is("浏览")').first.click()
  t.click('#pick')
@@ -26,6 +30,7 @@ with sync_playwright() as p:
  t.wait_for_selector("text=已验证 8")
  t.click("#bench");t.wait_for_selector("text=速度比")
  assert "接受 12 / 16" in t.locator("#result").inner_text()
+ assert "--vision-image-tokens 2048" in t.inner_text("#logs")
  check_vision(t)
  check_claude_images(t)
  t.click('#stop');t.wait_for_selector('text=未运行')

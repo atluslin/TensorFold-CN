@@ -142,7 +142,7 @@ func access(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func gateway(dest *url.URL, apiKey string) http.Handler {
+func gateway(dest *url.URL, apiKey string, autoHistory bool) http.Handler {
 	rp := httputil.NewSingleHostReverseProxy(dest)
 	rp.FlushInterval = -1
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +173,7 @@ func gateway(dest *url.URL, apiKey string) http.Handler {
 			return
 		}
 		if (messages || path == "/v1/chat/completions") && r.Method == "POST" {
-			err := normalizeMedia(r)
+			err := normalizeMedia(r, messages && autoHistory, w.Header())
 			if err != nil {
 				fail(400, "invalid_request_error", err.Error())
 				return

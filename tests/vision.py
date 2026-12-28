@@ -8,6 +8,11 @@ def check_vision(t):
     report=t.inner_text('#probeReport')
     assert report.count('识别正确')==3 and '接受 6 / 8' in report,report
     print(report,flush=True)
+    t.click('#probe16')
+    t.wait_for_function("document.querySelector('#probeReport').textContent.includes('16 图联合自检') && document.querySelector('#probeReport').textContent.includes('共同测试通过')")
+    report=t.inner_text('#probeReport')
+    assert report.count('识别正确')==3 and '接受 6 / 8' in report,report
+    print(report,flush=True)
     buf=BytesIO()
     Image.new('RGB',(200,120),'blue').save(buf,'PNG')
     pic={'name':'图.png','mimeType':'image/png','buffer':buf.getvalue()}
@@ -29,15 +34,15 @@ def check_vision(t):
           document.dispatchEvent(mode==='paste'?new ClipboardEvent(mode,{clipboardData:d}):new DragEvent(mode,{dataTransfer:d}));
         }""",mode)
         t.wait_for_selector(f'#pictures button:nth-child({i+2})')
-    t.set_input_files('#files',[pic,pic])
+    t.set_input_files('#files',[pic]*14)
     t.wait_for_selector('text=图片数量超限')
     t.fill('#prompt','比较三张图片')
     t.click('#send')
     t.wait_for_selector('text=Images 3')
-    t.set_input_files('#files',pic)
-    t.wait_for_selector('#pictures button')
+    t.set_input_files('#files',[pic]*13)
+    t.wait_for_selector('#pictures button:nth-child(13)')
     t.click('#send')
-    t.wait_for_selector('text=Images 4')
+    t.wait_for_selector('text=Images 16')
     assert t.is_disabled('#pickImages')
     t.click('#clear')
     t.wait_for_function("!document.querySelector('#pickImages').disabled")
